@@ -27,9 +27,9 @@ public enum HelperConstants {
     /// daemon when it differs (Stats-proven update flow).
     ///
     /// Kept equal to the app's own `MARKETING_VERSION`, because the two ship together:
-    /// both are 1.0.0. The comparison is on inequality, not on ordering, so a daemon left
-    /// over from an earlier numbering (1.0.1) is still replaced.
-    public static let helperVersion = "1.0.0"
+    /// both are 1.0.1. The comparison is on inequality, not on ordering, so a daemon left
+    /// over from an earlier numbering (1.0.0) is still replaced.
+    public static let helperVersion = "1.0.1"
 
     /// The daemon must live here inside the app bundle for `SMAppService.daemon`.
     public static let helperBundleSubpath = "Contents/Library/LaunchDaemons"

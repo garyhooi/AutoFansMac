@@ -122,7 +122,7 @@ real Mac.
 `HelperConstants.helperVersion` must be bumped whenever the daemon's behaviour changes. The
 app compares it over XPC at startup and offers an update when it differs, which is the only
 reliable way to notice that an already-installed daemon is stale. It tracks the app's own
-`MARKETING_VERSION` — both are `1.0.0` — and the comparison is on inequality, not ordering,
+`MARKETING_VERSION` — both are `1.0.1` — and the comparison is on inequality, not ordering,
 so a daemon left over from an earlier numbering is replaced all the same.
 
 ## The three SwiftUI rules this codebase must follow

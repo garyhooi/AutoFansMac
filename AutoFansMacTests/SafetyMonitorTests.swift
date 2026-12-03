@@ -195,3 +195,79 @@ final class FanClampTests: XCTestCase {
         XCTAssertEqual(service().clamp(rpm: 5_000, fan: fan), 3_000)
     }
 }
+
+// MARK: - Releasing a thermal override
+
+@MainActor
+final class ThermalOverrideReleaseTests: XCTestCase {
+
+    private func service() -> FanService {
+        FanService(smc: MockSMC(generation: .appleSiliconDirect), helper: HelperClient(), log: DiagnosticsLog())
+    }
+
+    private func payloads(
+        from service: FanService,
+        includeAutoFans: Bool,
+        curveIsActive: @escaping (FanSetting) -> Bool = { _ in false },
+        lastCurveRPM: @escaping (Int) -> Double? = { _ in nil }
+    ) -> [FanCommandPayload] {
+        service.desiredPayloads(
+            includeAutoFans: includeAutoFans,
+            curveIsActive: curveIsActive,
+            lastCurveRPM: lastCurveRPM
+        )
+    }
+
+    /// The reported bug: in Automatic mode a thermal override forced every fan to maximum,
+    /// then the release path produced an empty command batch — it only looked at non-auto
+    /// settings — so the helper watchdog kept the fans pinned at maximum for ever.
+    func testAutomaticProfileExplicitlyReleasesEveryFan() {
+        let service = service()
+        service.setDesiredSettings(service.snapshot.fans.map { .auto($0.index) })
+
+        XCTAssertTrue(payloads(from: service, includeAutoFans: false).isEmpty,
+                      "without an override there is nothing to command for an Automatic profile")
+
+        let release = payloads(from: service, includeAutoFans: true)
+        XCTAssertEqual(release.count, service.snapshot.fanCount)
+        XCTAssertTrue(release.allSatisfy { $0.mode == .auto })
+        XCTAssertEqual(Set(release.map(\.index)), Set(service.snapshot.fans.map(\.index)))
+    }
+
+    /// A mixed profile must hand only its auto fans back, and keep commanding the rest.
+    func testMixedProfileReleasesAutoFansWithoutTouchingManualOnes() {
+        let service = service()
+        let fans = service.snapshot.fans
+        guard fans.count >= 2 else { return XCTFail("the mock must expose at least two fans") }
+
+        let controlled = fans[0]
+        let target = controlled.minRPM + 500
+        service.setDesiredSettings([
+            FanSetting(index: controlled.index, mode: .constant, rpm: .value(target)),
+            FanSetting.auto(fans[1].index),
+        ])
+
+        let release = payloads(from: service, includeAutoFans: true)
+        XCTAssertEqual(release.count, 2)
+
+        let manual = release.first { $0.index == controlled.index }
+        XCTAssertEqual(manual?.mode, .manual)
+        XCTAssertEqual(manual?.targetRPM ?? 0, target, accuracy: 0.001)
+
+        let auto = release.first { $0.index == fans[1].index }
+        XCTAssertEqual(auto?.mode, .auto)
+    }
+
+    /// A sensor fan below Tmin is already handed to macOS by the normal path and stays that
+    /// way during a release.
+    func testSensorFanBelowTminIsReleasedToAuto() {
+        let service = service()
+        let fan = service.snapshot.fans[0]
+        service.setDesiredSettings([
+            FanSetting(index: fan.index, mode: .sensor, sensorKey: "Tp01", minTemp: 50, maxTemp: 80)
+        ])
+
+        let release = payloads(from: service, includeAutoFans: true, curveIsActive: { _ in false })
+        XCTAssertEqual(release.first?.mode, .auto)
+    }
+}

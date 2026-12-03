@@ -120,10 +120,10 @@ xcrun notarytool store-credentials AutoFansMacNotary \
 # per release, in this order
 Scripts/sign-and-notarize.sh                  # archive → Developer ID sign → notarize → staple the app
 Scripts/package-dmg.sh                        # DMG around the *stapled* app
-xcrun notarytool submit "build/AutoFansMac-1.0.0.dmg" --keychain-profile AutoFansMacNotary --wait
-xcrun stapler staple "build/AutoFansMac-1.0.0.dmg"
-xcrun stapler validate "build/AutoFansMac-1.0.0.dmg"
-spctl --assess --type open --context context:primary-signature -v "build/AutoFansMac-1.0.0.dmg"
+xcrun notarytool submit "build/AutoFansMac-1.0.1.dmg" --keychain-profile AutoFansMacNotary --wait
+xcrun stapler staple "build/AutoFansMac-1.0.1.dmg"
+xcrun stapler validate "build/AutoFansMac-1.0.1.dmg"
+spctl --assess --type open --context context:primary-signature -v "build/AutoFansMac-1.0.1.dmg"
 ```
 
 The DMG must be rebuilt after the app is stapled, not before. `Scripts/sign-and-notarize.sh`

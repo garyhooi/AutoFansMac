@@ -48,7 +48,7 @@ export const IS_PREVIEW =
 export const absolute = (path: string) =>
   `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
 
-export const SOFTWARE_VERSION = "1.0.0";
+export const SOFTWARE_VERSION = "1.0.1";
 
 export const AUTHOR = {
   name: "Gary Hooi",

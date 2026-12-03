@@ -360,7 +360,11 @@ final class AppEnvironment: ObservableObject {
         case .releaseOverride:
             fans.endSafetyOverride()
             banner = nil
-            await reapplyDesiredState(reason: "thermal override released")
+            // The override forced *every* fan into manual maximum, including fans the active
+            // profile leaves to macOS. Those fans must be commanded back to auto explicitly;
+            // without it the Automatic profile sent an empty batch and the helper kept
+            // re-asserting the maximum targets.
+            await reapplyDesiredState(reason: "thermal override released", includeAutoFans: true)
             return
 
         case .none:
@@ -479,33 +483,23 @@ final class AppEnvironment: ObservableObject {
 
     /// Re-sends the currently desired state (wake, thermal recovery, helper reconnect).
     ///
+    /// - Parameter includeAutoFans: also send an explicit `.auto` for every fan the profile
+    ///   leaves to macOS. A thermal override forces **every** fan into manual maximum through
+    ///   the helper, including fans that were automatic before it engaged. Those fans are no
+    ///   longer under macOS control when the override ends, so a release has to hand them
+    ///   back explicitly; otherwise an Automatic profile produced an empty batch and the fans
+    ///   stayed pinned at maximum while the helper watchdog kept re-asserting them.
+    ///
     /// Refuses an identical command repeated within a second. That is not a real request —
     /// nothing has changed and the helper's watchdog re-asserts anyway — and it is the
     /// signature of a view stuck re-applying: the "switching sensor keeps jumping" bug ran
     /// this path at ~30 Hz, one XPC round trip per iteration.
-    func reapplyDesiredState(reason: String) async {
-        let settings = fans.desiredSettings
-        var payloads: [FanCommandPayload] = []
-        for setting in settings where setting.mode != .auto {
-            guard let fan = fans.snapshot.fans.first(where: { $0.index == setting.index }) else { continue }
-            let target: Double
-            switch setting.mode {
-            case .constant:
-                target = setting.rpm.resolved(maxRPM: fan.maxRPM)
-            case .sensor:
-                guard curveIsActive(setting: setting) else {
-                    // Still below Tmin: this fan stays with macOS, not with us.
-                    payloads.append(.auto(setting.index))
-                    continue
-                }
-                target = curveEngine.lastAppliedRPM(fanIndex: setting.index)
-                    ?? setting.startRPM
-                    ?? max(fan.minRPM, SafetyBounds.absoluteMinimumRPM)
-            case .auto:
-                continue
-            }
-            payloads.append(.manual(setting.index, rpm: fans.clamp(rpm: target, fan: fan)))
-        }
+    func reapplyDesiredState(reason: String, includeAutoFans: Bool = false) async {
+        let payloads = fans.desiredPayloads(
+            includeAutoFans: includeAutoFans,
+            curveIsActive: curveIsActive,
+            lastCurveRPM: curveEngine.lastAppliedRPM
+        )
         guard !payloads.isEmpty else { return }
 
         let signature = payloads
@@ -523,6 +517,9 @@ final class AppEnvironment: ObservableObject {
         log.info("fans", "re-applying desired state (\(reason))")
         curveEngine.resetAll()
         _ = await fans.apply(payloads, reason: reason)
+        if fans.manualFanIndices.isEmpty {
+            helper.stopHeartbeat()
+        }
     }
 
     // MARK: - Quick actions (menu bar)

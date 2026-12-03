@@ -260,7 +260,7 @@ The graph declares five entities: `WebSite`, `WebPage`, `Person` (the author),
 | `offers.price` | `0` `USD`, availability `InStock` |
 | `license` | `https://opensource.org/license/mit` |
 | `codeRepository` | the GitHub repository |
-| `softwareVersion` | `1.0.0`, matching `MARKETING_VERSION` in the Xcode project |
+| `softwareVersion` | `1.0.1`, matching `MARKETING_VERSION` in the Xcode project |
 | `operatingSystem` / `processorRequirements` | macOS 13 Ventura or later, Apple Silicon or Intel |
 | `screenshot` | the five shipped screenshots, as absolute URLs |
 

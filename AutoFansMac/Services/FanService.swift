@@ -144,6 +144,50 @@ final class FanService: ObservableObject {
         settings.values.filter { $0.mode != .auto }.map(\.index).sorted()
     }
 
+    /// The authoritative fan vector for the current settings.
+    ///
+    /// Iterates the hardware fan list rather than the settings dictionary so a fan with no
+    /// profile entry (a profile made on a machine with fewer fans) is still handled.
+    ///
+    /// - Parameter includeAutoFans: also emit an explicit `.auto` for every fan the profile
+    ///   leaves to macOS. This is required after a thermal override, which takes **every**
+    ///   fan into manual mode — including auto ones — so merely not commanding them again
+    ///   leaves them pinned at the override's maximum RPM.
+    /// - Parameter curveIsActive: whether a sensor curve currently holds its fan.
+    /// - Parameter lastCurveRPM: the last target a sensor curve applied, if any.
+    func desiredPayloads(
+        includeAutoFans: Bool,
+        curveIsActive: (FanSetting) -> Bool,
+        lastCurveRPM: (Int) -> Double?
+    ) -> [FanCommandPayload] {
+        var payloads: [FanCommandPayload] = []
+        for fan in snapshot.fans {
+            let setting = settings[fan.index] ?? .auto(fan.index)
+            switch setting.mode {
+            case .auto:
+                // An auto fan is normally already with macOS and a command would be noise.
+                // After an override it is not: every fan was taken into manual mode.
+                if includeAutoFans {
+                    payloads.append(.auto(fan.index))
+                }
+            case .constant:
+                let target = setting.rpm.resolved(maxRPM: fan.maxRPM)
+                payloads.append(.manual(fan.index, rpm: clamp(rpm: target, fan: fan)))
+            case .sensor:
+                guard curveIsActive(setting) else {
+                    // Still below Tmin: this fan stays with macOS, not with us.
+                    payloads.append(.auto(fan.index))
+                    continue
+                }
+                let target = lastCurveRPM(fan.index)
+                    ?? setting.startRPM
+                    ?? max(fan.minRPM, SafetyBounds.absoluteMinimumRPM)
+                payloads.append(.manual(fan.index, rpm: clamp(rpm: target, fan: fan)))
+            }
+        }
+        return payloads
+    }
+
     // MARK: - Clamping (§6.7.1)
 
     /// Applies the mandatory safety clamp to a target RPM.
